@@ -18,7 +18,9 @@ export function metricOver(asset, metric) {
   if (Number.isFinite(value) && Number.isFinite(minimum) && value < minimum) return true;
   const limit = asset.params?.[metric.limit];
   if (!Number.isFinite(value) || !Number.isFinite(limit)) return false;
-  return metric.invert ? value <= limit : value >= limit;
+  const belowMinimum = metric.minLimit && Number.isFinite(asset.params?.[metric.minLimit])
+    && value < asset.params[metric.minLimit];
+  return !!belowMinimum || (metric.invert ? value <= limit : value >= limit);
 }
 
 export function metricRatio(asset, metric) {
