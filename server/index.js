@@ -12,6 +12,7 @@
 // loop de polling e configuração Fabric; sem overrides usa o destino compartilhado.
 import express from 'express';
 import { existsSync } from 'node:fs';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PARAM_KEYS, MODES } from '../app/src/domain/paramSchema.js';
 import { step, telemetrySnapshot } from '../app/src/domain/simulation.js';
@@ -40,6 +41,27 @@ const scenarioOf = (id) => scenarios[resolveScenario(id)];
 
 const app = express();
 app.use(express.json({ limit: '256kb' }));
+
+// Login simples (HTTP Basic) para publicação DEMO: ativo quando DEMO_PASSWORD está definido
+// (no Container Apps, via secret). Protege a SPA e a API.
+const DEMO_USER = process.env.DEMO_USER || 'demo';
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD || '';
+const safeEqual = (a, b) => {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
+};
+if (DEMO_PASSWORD) {
+  app.use((req, res, next) => {
+    const [scheme, token] = (req.headers.authorization || '').split(' ');
+    if (scheme === 'Basic' && token) {
+      const decoded = Buffer.from(token, 'base64').toString('utf8');
+      const i = decoded.indexOf(':');
+      if (i >= 0 && safeEqual(decoded.slice(0, i), DEMO_USER) && safeEqual(decoded.slice(i + 1), DEMO_PASSWORD)) return next();
+    }
+    res.set('WWW-Authenticate', 'Basic realm="Smart Demo", charset="UTF-8"').status(401).send('Autenticação necessária');
+  });
+}
 
 const useLoopback = (c) => LOOPBACK && !canQuery(c) && !c.scenarioSpecific;
 const fabricHealth = (id) => {
